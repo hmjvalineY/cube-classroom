@@ -1,0 +1,4 @@
+* text=auto eol=lf
+# 這兩種檔案在 Windows 上要保留 CRLF 換行，原樣保存
+*.bat -text
+*.ps1 -text

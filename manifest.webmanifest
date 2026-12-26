@@ -1,0 +1,28 @@
+{
+  "name": "魔方教室",
+  "short_name": "魔方教室",
+  "description": "用 3D 魔術方塊一步一步學會還原：新手七步法、CFOP 速解、公式庫與解法模擬，離線也能用。",
+  "lang": "zh-Hant-TW",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#142028",
+  "theme_color": "#1b2c36",
+  "categories": ["education", "games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "一步步解", "url": "./#/solve", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "新手課", "url": "./#/learn", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "公式庫", "url": "./#/algs", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ],
+  "screenshots": [
+    { "src": "docs/wide.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "一步一步解方塊" },
+    { "src": "docs/narrow.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "手機上的新手教學" }
+  ]
+}

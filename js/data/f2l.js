@@ -1,0 +1,57 @@
+// F2L：把一組角塊與邊塊放進前右洞的 41 種情況。
+// 每一條都由 tests/algs.test.mjs 驗證：不會動到十字與其他三個洞、41 種不重複。
+
+export const F2L_GROUPS = [
+  { id: 'basic', name: '基本四型', note: '兩塊已經配好或剛好分開，三到四步就能放進去。其他情況都是先變成這四種。' },
+  { id: 'side', name: '角的白色朝側面', note: '兩塊都在頂層，角塊的白色朝前或朝右。' },
+  { id: 'up', name: '角的白色朝上', note: '兩塊都在頂層，角塊的白色朝上，要先把它轉到側面。' },
+  { id: 'cornerIn', name: '角已在洞裡', note: '角塊在前右洞、邊塊在頂層。' },
+  { id: 'edgeIn', name: '邊已在洞裡', note: '邊塊在前右洞、角塊在頂層。' },
+  { id: 'bothIn', name: '兩塊都在洞裡', note: '都在洞裡但方向或配對不對，要先拿出來再重放。' },
+];
+
+const LIST = [
+  [1, 'basic', "U (R U' R')", ["R' F R F'"]],
+  [2, 'basic', "U' (F' U F)", ["F R' F' R"]],
+  [3, 'basic', "(F' U' F)"],
+  [4, 'basic', "(R U R')"],
+  [5, 'side', "U' (R U R') U2 (R U' R')"],
+  [6, 'side', "U (F' U' F) U2 (F' U F)"],
+  [7, 'side', "U' (R U2 R') U2 (R U' R')"],
+  [8, 'side', "U (F' U2 F) U2 (F' U F)"],
+  [9, 'side', "U (F' U' F) U' (F' U' F)", ["U' R U' R' U F' U' F"]],
+  [10, 'side', "U' (R U R') U (R U R')", ["U F' U F U' R U R'"]],
+  [11, 'side', "U' (R U2 R') U (F' U' F)"],
+  [12, 'side', "U (F' U2 F) U' (R U R')", ["R U' R' U R U' R' U2 R U' R'"]],
+  [13, 'side', "U (F' U F) U' (F' U' F)"],
+  [14, 'side', "U' (R U' R') U (R U R')"],
+  [15, 'side', "(F' U F) U2 (R U R')", ["(R U R') U2 (R U' R') U (R U' R')", "R' D' R U' R' D R U R U' R'"]],
+  [16, 'side', "(R U' R') U2 (F' U' F)", ["(F' U' F) U2 (F' U F) U' (F' U F)"]],
+  [17, 'up', "(R U2 R') U' (R U R')"],
+  [18, 'up', "(F' U2 F) U (F' U' F)"],
+  [19, 'up', "U (R U2 R') U (R U' R')"],
+  [20, 'up', "U' (F' U2 F) U' (F' U F)"],
+  [21, 'up', "(R U' R') U2 (R U R')", ["U2 (R U R') U (R U' R')", "(F' U' F) (R U R')"]],
+  [22, 'up', "(F' U F) U2 (F' U' F)", ["U2 (F' U' F) U' (F' U F)", "(R U R') (F' U' F)"]],
+  [23, 'up', "(F R' F' R) U (R U R')", ["U (R U' R') U' (R U' R') U (R U' R')", "U2 R2 U2 R' U' R U' R2"]],
+  [24, 'up', "(R' F R F') U' (F' U' F)", ["U' (F' U F) U (F' U F) U' (F' U F)", "F (U R U' R') F' (R U' R')"]],
+  [25, 'cornerIn', "U' (F' U F) U (R U' R')"],
+  [26, 'cornerIn', "U (R U' R') U' (F' U F)"],
+  [27, 'cornerIn', "(R U' R') U (R U' R')"],
+  [28, 'cornerIn', "(F' U F) U' (F' U F)"],
+  [29, 'cornerIn', "(F' U' F) U (F' U' F)"],
+  [30, 'cornerIn', "(R U R') U' (R U R')"],
+  [31, 'edgeIn', "(R U' R') U (F' U F)", ["U' R' F R F' R U' R'"]],
+  [32, 'edgeIn', "(R U R' U') (R U R' U') (R U R')"],
+  [33, 'edgeIn', "U' (R U' R') U2 (R U' R')"],
+  [34, 'edgeIn', "U (F' U F) U2 (F' U F)"],
+  [35, 'edgeIn', "U' (R U R') U (F' U' F)"],
+  [36, 'edgeIn', "U (F' U' F) U' (R U R')"],
+  [37, 'bothIn', "(R U' R') U (F' U2 F) U2 (F' U F)", ["R2 U2 F R2 F' U2 R' U R'"]],
+  [38, 'bothIn', "(R U' R') U' (R U R') U2 (R U' R')"],
+  [39, 'bothIn', "(R U' R') U (R U2 R') U (R U' R')"],
+  [40, 'bothIn', "(R U' R') (F' U F) U2 (F' U' F)", ["(R U' R') U2 (R U R') (F' U' F)"]],
+  [41, 'bothIn', "(F' U F) (R U' R') U2 (R U R')", ["(R U' R') U (F' U' F) U' (F' U' F)"]],
+];
+
+export const F2L = LIST.map(([no, group, alg, alt = []]) => ({ set: 'f2l', id: String(no), no, name: `F2L ${no}`, group, alg, alt, core: group === 'basic' }));

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>魔方教室</title>
+  <meta name="description" content="用 3D 魔術方塊一步一步學會還原：新手七步法、CFOP 速解、公式庫與解法模擬，離線也能用。">
+  <meta name="theme-color" content="#1b2c36">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="魔方教室">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="app">
+    <nav id="nav" aria-label="主選單"></nav>
+    <section id="stage" aria-label="3D 魔術方塊"></section>
+    <section id="dock" aria-label="方塊控制列"></section>
+    <main id="panel" tabindex="-1">
+      <noscript><div class="page"><h1>需要開啟 JavaScript</h1><p>這個網頁的 3D 方塊和解題都靠 JavaScript 執行，請在瀏覽器設定中開啟後重新整理。</p></div></noscript>
+    </main>
+  </div>
+  <script>
+    // 直接雙擊 index.html 時，瀏覽器不允許載入模組，改為說明正確的開啟方式
+    if (location.protocol === 'file:') {
+      document.documentElement.classList.add('ready');
+      document.getElementById('panel').innerHTML = '<div class="page"><h1>請改用啟動檔開啟</h1><p>瀏覽器不允許直接從資料夾執行這個網頁。請關閉這個分頁，雙擊同一個資料夾裡的「<b>啟動魔方教室.bat</b>」，就會自動開啟。</p></div>';
+    }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
