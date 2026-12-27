@@ -235,7 +235,7 @@ export function solveBeginner(input, { style = 'simple' } = {}) {
       const lead = best.u.length || best.y.length ? `先把${name}轉到洞的正上方，這時白色朝${where}。` : `${name}剛好在洞的正上方，白色朝${where}。`;
       let formula, text;
       if (!best.above) {
-        formula = { label: `右手公式 × ${best.n}`, moves: repeat(right, best.n) };
+        formula = { label: `右手公式 × ${best.n}`, alg: `(${ALG.right})${best.n}` };
         text = `${name}已經在對的洞裡，只是方向扭轉了。不用拿出來，右手公式重複 ${best.n} 次就會轉正。`;
       } else if (style === 'short') {
         const alg = { 右: "R U R'", 前: "F' U' F", 上: "(R U2 R' U') (R U R')" }[where];
@@ -246,7 +246,7 @@ export function solveBeginner(input, { style = 'simple' } = {}) {
           上: `${lead}用前四步把白色轉到側面，後三步就和「朝右」一樣。`,
         }[where];
       } else {
-        formula = { label: `右手公式 × ${best.n}`, moves: repeat(right, best.n) };
+        formula = { label: `右手公式 × ${best.n}`, alg: `(${ALG.right})${best.n}` };
         text = `${lead}${best.n > 1 ? `接著右手公式重複做 ${best.n} 次，它就會用正確的方向掉進去。中途底層會暫時亂掉，做完就會恢復。` : '接著做一次右手公式，它就會用正確的方向掉進去。'}`;
       }
       add({
@@ -484,8 +484,4 @@ export function solveBeginner(input, { style = 'simple' } = {}) {
       });
     }
   }
-}
-
-function repeat(moves, n) {
-  return Array.from({ length: n }, () => moves).flat();
 }

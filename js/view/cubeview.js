@@ -67,7 +67,7 @@ void main() { vT = aNrm.x; vL = aPos.xz; gl_Position = uProj * uView * uModel * 
 const FLAT_FRAG = `#version 300 es
 precision highp float;
 in float vT; in vec2 vL;
-uniform vec4 uColor; uniform float uFlow; uniform float uShadow;
+uniform vec4 uColor; uniform float uFlow; uniform float uShadow, uInk;
 out vec4 outColor;
 float frame(vec2 p, float half_, float r) {
   vec2 q = abs(p) - half_ + r;
@@ -79,7 +79,7 @@ void main() {
     // 比賽墊：柔和的影子與兩圈框線
     float shade = 0.46 * (1.0 - smoothstep(0.55, 2.7, length(vL)));
     float ink = 0.20 * line(frame(vL, 2.75, 0.55), 0.012) + 0.10 * line(frame(vL, 3.05, 0.75), 0.008);
-    ink *= 1.0 - smoothstep(2.6, 4.2, length(vL));
+    ink *= (1.0 - smoothstep(2.6, 4.2, length(vL))) * uInk;
     outColor = vec4(vec3(ink), ink + shade * (1.0 - ink)) * uShadow;
     return;
   }
@@ -127,6 +127,7 @@ export class CubeView {
     this.marks = { focus: null, home: false, grey: null };
     this.arrow = null;
     this.showBack = false;
+    this.plain = false;    // 不畫比賽墊的框線
     this.reducedMotion = false;
     /** 使用者拖曳轉完一層時呼叫，參數是轉法名稱 */
     this.onTurn = null;
@@ -366,8 +367,8 @@ export class CubeView {
 
   /** shift：整個畫面往右移多少（畫面半寬的比例） */
   setCamera(yaw, pitch, aspect, inset = false, shift = 0) {
-    const half = Math.min(FOV / 2, Math.atan(Math.tan(FOV / 2) * aspect));
-    const dist = (2.62 / Math.sin(half)) / (inset ? 1.08 : this.zoom);
+    // 方塊轉到任何角度，上下最多到 2.62；左右用不到那麼寬，直式畫面可以再放大一點
+    const dist = Math.max(2.62 / Math.sin(FOV / 2), 2.4 / Math.sin(Math.atan(Math.tan(FOV / 2) * aspect))) / (inset ? 1.08 : this.zoom);
     const eye = [Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist];
     this.proj = perspective(FOV, aspect, 1, 60);
     this.proj[8] = -shift;
@@ -397,6 +398,7 @@ export class CubeView {
       gl.uniformMatrix4fv(f.uView, false, this.view);
       gl.uniformMatrix4fv(f.uModel, false, translation([0, -1.75, 0]));
       gl.uniform1f(f.uShadow, Math.min(1, this.pitch / 0.2));
+      gl.uniform1f(f.uInk, this.plain ? 0 : 1);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);

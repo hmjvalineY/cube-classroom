@@ -4,7 +4,7 @@ import { describeMove } from '../core/describe.js';
 import { h, icon, rich } from '../app/dom.js';
 import { BASE, buildDemo } from '../app/demo.js';
 import { backLink, block, button, movePad, pageHead } from '../app/parts.js';
-import { save, store } from '../app/store.js';
+import { save, settings, store } from '../app/store.js';
 import { algView } from '../app/tokens.js';
 import { LESSONS, LESSON_PARTS } from '../data/lessons.js';
 
@@ -25,7 +25,7 @@ function listPage(ctx) {
   const demo = firstDemo(next) || firstDemo(LESSONS.find((l) => l.id === 'step2'));
 
   stage.attach(player);
-  player.load(buildDemo(demo));
+  player.load({ ...buildDemo(demo), hint: () => ({ count: done ? '接下來' : '從這裡開始', title: next.title, text: next.brief }) });
   dock.showPlayer({ playLabel: '播放示範', endLabel: '打開這一課', endIcon: 'book', onEnd: () => go(`learn/${next.id}`), doneText: next.title });
 
   const badge = (l) => (store.lessons[l.id] ? h('span.badge.done', { 'aria-label': '已學會' }, icon('check', 18)) : h('span.badge', l.no ? String(l.no) : icon(l.part === 'speed' ? 'steps' : 'cube', 18)));
@@ -54,6 +54,9 @@ function lessonPage(ctx, lesson) {
     go(after ? `learn/${after.id}` : 'learn');
   }
   const finishLabel = after ? '學會了，下一課' : '全部學完了';
+  const name = lesson.no ? `第 ${lesson.no} 步　${lesson.title}` : lesson.title;
+  /** 簡潔畫面的提示：這一課的第幾個示範、要看什麼 */
+  const hintFor = (card, title, text) => () => ({ count: `${name}・${cards.indexOf(card) + 1} / ${cards.length}`, title, text });
 
   function mark(card) {
     active?.el.removeAttribute('aria-current');
@@ -91,7 +94,7 @@ function lessonPage(ctx, lesson) {
         h('p', rich(b.text)),
         has ? h('div.demo-alg', step.parts.map((p, i) => h('div', step.parts.length > 1 ? h('span.part-label', p.label) : null, algView(p.alg, applyAll(demo.start, step.parts.slice(0, i).flatMap((x) => x.moves)))))) : null),
       start(autoplay) {
-        player.load(demo);
+        player.load({ ...demo, hint: hintFor(card, b.title, b.text) });
         dock.showPlayer(endOptions(card, '示範播完了，也可以自己轉一次'));
         stage.lookFrom(b.camera);
         if (autoplay && has) player.play();
@@ -104,10 +107,20 @@ function lessonPage(ctx, lesson) {
 
   // 轉法代號：按哪個就示範哪個，都從還原好的方塊開始，比較看得出動了哪一層
   function movesCard(b) {
+    // 簡潔畫面沒有按鍵可以挑，改成照順序看過這幾個，再接下一個示範
+    const main = b.set === 'main';
+    const tour = main ? ['R', "R'", 'R2', 'L', 'U', 'D', 'F', 'B'] : ['M', 'E', 'S', 'r', 'u', 'f', 'x', 'y', 'z'];
+    const about = main ? ['一個字母代表一個面', '加撇號是反方向轉，加 2 是轉兩下。'] : ['中層、雙層、整顆翻轉', '學 OLL 和 PLL 時才會用到，先看過就好。'];
     const showMove = (m, autoplay = true) => {
       const { title, hint } = describeMove(m);
-      player.load({ start: BASE, steps: [{ title, text: hint, parts: [{ label: title, moves: [m] }] }] });
-      dock.showPlayer({ doneText: `${title}：${hint}`, playLabel: '播放示範', endLabel: '再轉一次', onEnd: () => showMove(m) });
+      const then = tour[tour.indexOf(m) + 1], end = endOptions(card);
+      player.load({ start: BASE, hint: hintFor(card, ...about), steps: [{ title, text: hint, parts: [{ label: title, moves: [m] }] }] });
+      dock.showPlayer({
+        doneText: `${title}：${hint}`, playLabel: '播放示範',
+        get endLabel() { return !settings.simple ? '再轉一次' : then ? '下一個代號' : end.endLabel; },
+        get endIcon() { return !settings.simple ? 'reset' : then ? 'next' : end.endIcon; },
+        onEnd: () => (!settings.simple ? showMove(m) : then ? showMove(then) : end.onEnd()),
+      });
       stage.lookFrom();
       if (autoplay) player.play();
     };
@@ -130,7 +143,7 @@ function lessonPage(ctx, lesson) {
       }
       wrong = 0;
       result.textContent = '';
-      player.load({ start: BASE, quiz: true, steps: [{ title: b.title, text: b.text, parts: [{ label: '照順序轉', moves }] }] });
+      player.load({ start: BASE, quiz: true, hint: hintFor(card, b.title, b.text), steps: [{ title: b.title, text: b.text, parts: [{ label: '照順序轉', moves }] }] });
       dock.showPlayer({ ...endOptions(card), doneText: '六個都轉出來了' });
       stage.lookFrom();
     };
@@ -163,7 +176,7 @@ function lessonPage(ctx, lesson) {
 
   const el = h('article.page.lesson',
     backLink('#/learn', '所有課程'),
-    h('header.page-head', h('h1', lesson.no ? `第 ${lesson.no} 步　${lesson.title}` : lesson.title)),
+    h('header.page-head', h('h1', name)),
     lesson.blocks.map((b) => render[b.t](b)),
     h('nav.pager', { 'aria-label': '前後課程' },
       index ? h('a.btn', { href: `#/learn/${LESSONS[index - 1].id}` }, icon('prev', 18), h('span', '上一課')) : h('span'),
@@ -172,9 +185,10 @@ function lessonPage(ctx, lesson) {
   if (cards.length) activate(cards[0], false);
   else {
     // 沒有示範的課（例如 CFOP 介紹）就放一顆還原好的方塊
-    player.load({ start: BASE, steps: [{ title: lesson.title, text: '', parts: [] }] });
+    player.load({ start: BASE, steps: [{ title: lesson.title, text: `${lesson.brief}。這一課是文字說明，按右上角的「完整」就能讀。`, parts: [] }] });
     dock.showPlayer({ endLabel: finishLabel, endIcon: 'check', onEnd: finish, doneText: lesson.title });
   }
-  return { el, title: lesson.title, leave() { offs.forEach((f) => f()); stage.lookFrom(); } };
+  // 從簡潔畫面切回來時，捲到正在看的那個示範
+  return { el, title: lesson.title, shown() { active?.el.scrollIntoView({ block: 'center' }); }, leave() { offs.forEach((f) => f()); stage.lookFrom(); } };
 }
 

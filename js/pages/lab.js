@@ -42,6 +42,7 @@ export function lab(ctx) {
 
   function drawNow(o) {
     const parts = o.stage === 'cross' ? `底層十字已完成 ${o.cross} / 4 片` : o.stage === 'f2l' ? `已放好 ${o.slots.length} / 4 組` : o.stage === 'done' ? '可以看看總步數，或存成方案再試別條路' : '只剩頂層';
+    dock.setHint({ count: '目前階段', title: STAGE[o.stage], text: parts });
     fill(now,
       h('div.lab-stage', h('small', '目前階段'), h('b', STAGE[o.stage]), h('span', parts)),
       o.stage === 'cross' ? [
@@ -138,7 +139,7 @@ export function lab(ctx) {
 
   function draw() {
     lock(true);
-    if (free.busy) { job++; fill(now, h('p.lead', '正在打亂方塊…')); fill(nextBox); fill(planBox); drawPath(); return; }
+    if (free.busy) { job++; dock.setHint(null); fill(now, h('p.lead', '正在打亂方塊…')); fill(nextBox); fill(planBox); drawPath(); return; }
     drawPath();
     drawPlans();
     clearTimeout(timer);

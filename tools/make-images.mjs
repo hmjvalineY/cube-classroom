@@ -63,6 +63,9 @@ await wide.until(`!!document.querySelector('.step-card') && [...document.querySe
 await wide.eval(`(() => { const p = cubeClassroom.player; const s = p.script.steps.findIndex((x) => x.stage === 1 && x.parts.some((y) => y.moves.length >= 4)); p.goto(s, 0); while (!/^[RUF]/.test(p.expected)) p.goto(p.s, p.m + 1); })()`);
 await sleep(900);
 await wide.shot(path.join(ROOT, 'docs/wide.png'));
+await wide.eval(`document.querySelector('.tool.mode').click()`);
+await sleep(900);
+await wide.shot(path.join(ROOT, 'docs/simple.png'));
 
 const narrow = await browser.newPage({ width: 390, height: 844, dpr: 2, mobile: true });
 await narrow.goto('./#/learn/step3');
@@ -70,5 +73,5 @@ await narrow.until(ready);
 await narrow.eval(`cubeClassroom.player.goto(0, 1)`);
 await sleep(900);
 await narrow.shot(path.join(ROOT, 'docs/narrow.png'));
-console.log('docs/wide.png、docs/narrow.png');
+console.log('docs/wide.png、docs/simple.png、docs/narrow.png');
 await browser.close();

@@ -68,6 +68,9 @@ const PATHS = {
   save: '<path d="M6 4h12v16.500l-6-4.300-6 4.300z"/>',
   down: '<path d="M5 9l7 7 7-7"/>',
   install: '<path d="M12 3.500v11M7.500 10.500 12 15l4.500-4.500M4.500 19.500h15"/>',
+  share: '<path d="M12 14.500V3.500M8 7l4-3.800L16 7M8.500 10.500H6v10h12v-10h-2.500"/>',
+  expand: '<path d="M4 9.500V4h5.500M20 9.500V4h-5.500M4 14.500V20h5.500M20 14.500V20h-5.500"/>',
+  shrink: '<path d="M9.500 4v5.500H4M14.500 4v5.500H20M9.500 20v-5.500H4M14.500 20v-5.500H20"/>',
 };
 
 export function icon(name, size = 22) {

@@ -17,11 +17,12 @@ export class Stage {
     this.hold = h('div.hold');
     this.toast = h('div.toast', { role: 'status', 'aria-live': 'polite' });
     this.backCaption = h('span.back-caption', '背面');
-    const tool = (name, label, onclick) => h('button.tool', { type: 'button', title: label, 'aria-label': label, onclick }, icon(name, 20));
-    this.resetButton = tool('view', '視角歸位', () => this.view.resetView());
-    this.backButton = tool('back', '顯示背面小窗', () => setSetting('back', !this.view.showBack));
-    this.labelButton = tool('label', '顯示面代號', () => setSetting('labels', !settings.labels));
-    root.append(canvas, h('div.labels', { 'aria-hidden': 'true' }, this.labels), this.hold, h('div.tools', this.labelButton, this.backButton, this.resetButton), this.backCaption, this.toast);
+    const tool = (name, label, onclick, cls = 'tool') => h(`button.${cls}`, { type: 'button', title: label, 'aria-label': label, onclick }, icon(name, 20));
+    this.resetButton = tool('view', '視角歸位', () => this.view.resetView(), 'tool.reset');
+    this.backButton = tool('back', '顯示背面小窗', () => setSetting('back', !this.view.showBack), 'tool.back');
+    this.labelButton = tool('label', '顯示面代號', () => setSetting('labels', !settings.labels), 'tool.names');
+    this.modeButton = h('button.tool.mode', { type: 'button', onclick: () => setSetting('simple', !settings.simple) });
+    root.append(canvas, h('div.labels', { 'aria-hidden': 'true' }, this.labels), this.hold, h('div.tools', this.resetButton, this.labelButton, this.backButton, this.modeButton), this.backCaption, this.toast);
 
     this.view = new CubeView(canvas);
     this.view.canTurn = () => this.owner?.canTurn?.() ?? true;
@@ -32,17 +33,23 @@ export class Stage {
     const applyMotion = () => { this.view.reducedMotion = motion.matches; };
     motion.addEventListener('change', applyMotion);
     applyMotion();
-    onSettings((key) => { if (key === 'back' || key === 'labels') this.applySettings(); });
+    onSettings((key) => { if (['back', 'labels', 'simple'].includes(key)) this.applySettings(); });
     this.wide = matchMedia('(min-width: 1000px)');
     this.wide.addEventListener('change', () => this.applySettings());
     this.applySettings();
   }
 
   applySettings() {
-    this.view.showBack = settings.back ?? this.wide.matches;
+    const { simple } = settings;
+    this.view.showBack = settings.back ?? (this.wide.matches && !simple);
+    this.view.plain = simple;
     this.backButton.setAttribute('aria-pressed', String(this.view.showBack));
     this.labelButton.setAttribute('aria-pressed', String(settings.labels));
     this.root.classList.toggle('has-back', this.view.showBack);
+    const mode = simple ? '完整畫面：顯示選單和說明' : '簡潔畫面：放大方塊，只留步驟提示';
+    this.modeButton.title = mode;
+    this.modeButton.setAttribute('aria-label', mode);
+    fill(this.modeButton, icon(simple ? 'shrink' : 'expand', 18), h('span', simple ? '完整' : '簡潔'));
     this.view.invalidate();
   }
 
@@ -95,7 +102,7 @@ export class Stage {
       el.classList.toggle('show', on);
       if (on) el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${Math.max(0.72, Math.min(1.15, size / 480)).toFixed(3)})`;
     });
-    this.resetButton.classList.toggle('attention', v.viewMoved);
+    this.resetButton.hidden = !v.viewMoved;
     if (v.showBack && v.backSize) this.backCaption.style.setProperty('--size', `${v.backSize}px`);
   }
 }

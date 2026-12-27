@@ -50,7 +50,11 @@ export function solve(ctx) {
     free.attach();
     dock.showFree(free, { onScramble: newProblem });
     const here = button('從目前的樣子開始教我', begin, { kind: 'solid', name: 'steps' });
-    const update = () => { here.hidden = session.solved || free.busy; };
+    const update = () => {
+      here.hidden = session.solved || free.busy;
+      dock.setHint(here.hidden ? { title: '先出一題', text: '按「打亂」，就會從第一步開始教你解。' }
+        : { title: '方塊已經轉亂了', text: '可以從現在的樣子開始教你。', action: { label: '開始教我', name: 'steps', run: begin } });
+    };
     offEmpty();
     offEmpty = session.on(update);
     update();
@@ -81,6 +85,7 @@ export function solve(ctx) {
     stage.attach(BLOCKED);
     stage.setState(session.state);
     if (!ui) fill(body, h('p.lead', '正在找解法…'));
+    dock.setHint({ title: '正在找解法…' });
     const { state } = session;
     const base = [...session.hist];
     try {
@@ -93,7 +98,9 @@ export function solve(ctx) {
       memory.counts = { ...counts, ...memory.counts };
       ui?.drawCounts();
     } catch (e) {
-      if (id === job) fill(body, h('p.notice.bad', e.message), h('div.actions', button('再試一次', begin, { kind: 'solid' })));
+      if (id !== job) return;
+      fill(body, h('p.notice.bad', e.message), h('div.actions', button('再試一次', begin, { kind: 'solid' })));
+      dock.setHint({ title: '這一題沒有解出來', text: e.message, action: { label: '再試一次', name: 'repeat', run: begin } });
     }
   }
 
@@ -121,7 +128,12 @@ export function solve(ctx) {
   function show(s, m) {
     const { solution } = memory;
     const { method, stages, steps } = solution;
-    const script = { start: memory.start, steps, celebrate: true };
+    const short = SHORT[method];
+    const script = {
+      start: memory.start, steps, celebrate: true,
+      hint: () => (player.finished ? { count: '完成', title: `總共 ${solution.total} 步`, text: '可以再出一題繼續練習。' }
+        : { count: `${short ? `${stages[player.step.stage].name}・` : ''}第 ${player.s + 1} / ${steps.length} 步`, title: player.step.title, text: player.step.text }),
+    };
     stage.attach(player);
     player.load(script);
     if (s || m) player.goto(s, m);
@@ -136,7 +148,6 @@ export function solve(ctx) {
         crossColor(),
       ] : null;
 
-    const short = SHORT[method];
     const firstOf = stages.map((_, i) => steps.findIndex((x) => x.stage === i));
     const track = short ? h('ol.track', short.map((name, i) => h('li', h('button', {
       type: 'button', disabled: firstOf[i] < 0, title: stages[i].name + (firstOf[i] < 0 ? '（這一題不用做）' : ''),

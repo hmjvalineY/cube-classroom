@@ -2,6 +2,7 @@
 import { algText, countMoves } from '../core/cube.js';
 import { COLOR_NAME } from '../core/describe.js';
 import { h, fill, icon } from '../app/dom.js';
+import { installCard } from '../app/install.js';
 import { algInput, block, button, copyText, formatTime, kindName, kindPicker, movePad, pageHead } from '../app/parts.js';
 import { openPainter } from '../app/painter.js';
 import { save, store } from '../app/store.js';
@@ -67,11 +68,14 @@ export function play(ctx) {
       button('教我解這一題', () => go('solve'), { kind: 'solid', name: 'steps' }),
       button('分析可能的解法', () => go('lab'), { name: 'branch' }),
     ]);
+    dock.setHint(session.solved || free.busy ? null : { title: '試著把它還原', text: '卡住時可以一步一步教你。', action: { label: '教我解', name: 'steps', run: () => go('solve') } });
   }
   const next = h('div.actions');
 
   const more = h('details.fold', h('summary', '中層、雙層、整顆翻轉'), movePad((m) => free.turn(m), { main: false, more: true }));
+  const install = installCard();
   const el = h('div.page',
+    install.el,
     welcome,
     pageHead('自由轉', '直接拖曳方塊上的一排就能轉，也可以用下面的按鍵或鍵盤。'),
     block('出一題', kindPicker(), problem, next),
@@ -80,7 +84,7 @@ export function play(ctx) {
     block('執行一串公式', algInput((moves) => free.run(moves))),
     block('手上有一顆亂的方塊？', h('p', '把六面的顏色填進來，就能照著一步一步還原。'), button('輸入我手上的方塊', paint, { name: 'brush' })));
 
-  const off = [session.on(draw), free.on(draw)];
+  const off = [session.on(draw), free.on(draw), install.off];
   draw();
   return { el, title: '自由轉', leave() { off.forEach((f) => f()); clearInterval(tick); } };
 }

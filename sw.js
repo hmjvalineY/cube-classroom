@@ -1,6 +1,6 @@
 // 由 tools/build-sw.mjs 產生，請不要直接修改。
 // 第一次開啟時把整個網頁存到裝置上，之後沒有網路也能用；有新版本時在背景下載，由使用者決定何時更新。
-const VERSION = 'c563f1ab10a4';
+const VERSION = 'dd0aaea110a8';
 const FILES = [
   "css/app.css",
   "icons/apple-touch-icon.png",
@@ -14,6 +14,7 @@ const FILES = [
   "js/app/dock.js",
   "js/app/dom.js",
   "js/app/free.js",
+  "js/app/install.js",
   "js/app/painter.js",
   "js/app/parts.js",
   "js/app/player.js",

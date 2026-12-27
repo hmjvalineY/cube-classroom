@@ -24,7 +24,8 @@ export class Player {
   emit(reason) { this.listeners.forEach((fn) => fn(reason)); }
 
   /**
-   * script：{ start, steps: [{ title, text, parts, focus, home }], grey, celebrate }
+   * script：{ start, steps: [{ title, text, parts, focus, home }], grey, celebrate, hint }
+   * hint()：簡潔畫面的步驟提示（省略就用這一步的標題和說明）
    */
   load(script, { step = 0 } = {}) {
     this.halt();

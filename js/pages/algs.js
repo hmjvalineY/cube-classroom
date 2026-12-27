@@ -71,7 +71,7 @@ function listPage(ctx, set) {
 
   const load = () => {
     const first = visible(set)[0] || set.list[0];
-    player.load(buildCase(first));
+    player.load({ ...buildCase(first), hint: () => ({ count: `公式庫・${set.name}`, title: first.name, text: first.look }) });
     dock.showPlayer({ playLabel: '播放示範', endLabel: '看這一條', endIcon: 'grid', onEnd: () => go(`algs/${keyOf(first)}`), doneText: first.name });
   };
   const card = (e) => h('a.case', { href: `#/algs/${keyOf(e)}`, class: known(e) ? 'known' : '' },
@@ -106,6 +106,7 @@ function listPage(ctx, set) {
 
 function casePage(ctx, set, entry) {
   const { stage, dock, player } = ctx;
+  const group = set.groups.find((g) => g.id === entry.group);
   const all = visible(set).includes(entry) ? visible(set) : set.list;
   const at = all.indexOf(entry);
   const near = (d) => all[at + d];
@@ -120,8 +121,9 @@ function casePage(ctx, set, entry) {
     const next = thumb(entry, alg);
     pic.replaceWith(next);
     pic = next;
-    if (look) fill(look, rich(sameLook(entry, alg) ? entry.look : '這個寫法從另一個角度開始，照上面的小圖擺好再做。'));
-    player.load(buildCase(entry, alg));
+    const same = sameLook(entry, alg);
+    if (look) fill(look, rich(same ? entry.look : '這個寫法從另一個角度開始，照上面的小圖擺好再做。'));
+    player.load({ ...buildCase(entry, alg), hint: () => ({ count: entry.no ? `${set.name} ${entry.no}` : group.name, title: entry.name, text: same ? entry.look : '這個寫法從另一個角度開始。' }) });
     dock.showPlayer({ doneText: set.id === 'pattern' ? `${entry.name}完成` : '做完了', playLabel: '播放示範', endLabel: '再看一次' });
   };
 
@@ -134,7 +136,6 @@ function casePage(ctx, set, entry) {
   const drawKnown = () => { learned.setAttribute('aria-pressed', String(known(entry))); fill(learned, icon('check', 18), h('span', known(entry) ? '已學會' : '標示為學會')); };
   drawKnown();
 
-  const group = set.groups.find((g) => g.id === entry.group);
   const el = h('div.page',
     backLink(`#/algs/${set.id}`, spaced(set.name, '清單')),
     h('div.case-head', pic, h('div', h('h1', entry.no ? `${set.name} ${entry.no}` : entry.name), h('p.lead', entry.no && entry.name !== group.name ? `${group.name}・${entry.name}` : group.name))),

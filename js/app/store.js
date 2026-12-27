@@ -6,6 +6,7 @@ const DEFAULTS = {
   settings: {
     speed: 1,            // 播放速度倍率
     theme: 'auto',       // auto / light / dark
+    simple: false,       // 簡潔畫面：放大方塊，只留步驟提示
     labels: true,        // 顯示面代號
     back: null,          // 背面小窗：null 表示依畫面大小決定
     hints: true,         // 顯示箭頭與下一轉
@@ -20,6 +21,8 @@ const DEFAULTS = {
   times: [],             // 最近的完成時間（毫秒）
   session: null,         // 進行中的題目
   welcomed: false,
+  installed: false,      // 這台裝置裝成 App 了
+  installHidden: false,  // 使用者關掉了首頁的安裝列
 };
 
 function read() {

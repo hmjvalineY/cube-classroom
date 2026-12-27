@@ -3,11 +3,12 @@ import { h, fill, icon } from './app/dom.js';
 import { Dock } from './app/dock.js';
 import { FreeControl } from './app/free.js';
 import { Player } from './app/player.js';
-import { setupPWA } from './app/pwa.js';
+import { startInstall } from './app/install.js';
+import { onPWA, pwa, setupPWA } from './app/pwa.js';
 import { Session } from './app/session.js';
 import { openSettings } from './app/settings.js';
 import { Stage } from './app/stage.js';
-import { flush, onSettings, settings } from './app/store.js';
+import { flush, onSettings, setSetting, settings } from './app/store.js';
 import { Timer } from './app/timer.js';
 import { formatTime } from './app/parts.js';
 import { countMoves, isSolved, makeMove } from './core/cube.js';
@@ -29,10 +30,16 @@ const TABS = [
 const $ = (id) => document.getElementById(id);
 const nav = $('nav'), panel = $('panel');
 
+// 簡潔畫面：版面由 css 切換。要排在舞台和控制列前面登記，它們才量得到新的大小
+const applyView = () => document.documentElement.classList.toggle('simple', settings.simple);
+onSettings((key) => { if (key === 'simple') applyView(); });
+applyView();
+
 let stage;
 try {
   stage = new Stage($('stage'));
 } catch (e) {
+  document.documentElement.classList.remove('simple'); // 說明寫在簡潔畫面看不到的地方
   fill(panel, h('div.page', h('h1', '無法顯示 3D 方塊'), h('p', e.message), h('p', '請更新瀏覽器，或確認瀏覽器設定裡的「硬體加速」是開啟的。')));
   throw e;
 }
@@ -63,9 +70,14 @@ free.on(() => dock.updateFree());
 
 // ---------- 分頁 ----------
 
-const settingsButton = (cls) => h(`button.${cls}`, { type: 'button', title: '設定', 'aria-label': '設定', onclick: () => openSettings({ backShown: () => stage.view.showBack, onReset: route }) }, icon('gear', cls === 'tool' ? 20 : 24), cls === 'tool' ? null : h('span', '設定'));
-fill(nav, h('div.brand', { 'aria-hidden': 'true' }, icon('cube', 28)), TABS.map((t) => h('a.nav-item', { href: `#/${t.id}`, 'data-tab': t.id }, icon(t.icon, 24), h('span', t.name))), settingsButton('nav-item'));
-document.querySelector('#stage .tools').append(settingsButton('tool'));
+const settingsButton = (cls, ...content) => h(`button.${cls}`, { type: 'button', title: '設定', 'aria-label': '設定', onclick: () => openSettings({ backShown: () => stage.view.showBack, onReset: route }) }, content);
+const installItem = h('button.nav-item.nav-install', { type: 'button', title: '安裝成 App', onclick: startInstall }, icon('install', 24), h('span', '安裝'));
+const drawInstall = () => { installItem.hidden = !pwa.offer; };
+onPWA(drawInstall);
+drawInstall();
+fill(nav, h('div.brand', { 'aria-hidden': 'true' }, icon('cube', 28)), TABS.map((t) => h('a.nav-item', { href: `#/${t.id}`, 'data-tab': t.id }, icon(t.icon, 24), h('span', t.name))),
+  h('div.nav-foot', installItem, settingsButton('nav-item', icon('gear', 24), h('span', '設定'))));
+stage.modeButton.before(settingsButton('tool.settings', icon('gear', 20)));
 
 let current = null, currentPath = null;
 const scrolls = new Map(); // 清單頁的捲動位置，從內頁返回時停在原處
@@ -84,6 +96,7 @@ function route(event) {
     current = tab.page(ctx, args);
     fill(panel, current.el);
   } catch (e) {
+    if (settings.simple) setSetting('simple', false);
     fill(panel, h('div.page', h('h1', '這一頁出了問題'), h('p', e.message), h('p', h('a', { href: '#/play' }, '回到自由轉'))));
     console.error(e);
   }
@@ -93,6 +106,7 @@ function route(event) {
   if (event) panel.focus({ preventScroll: true });
 }
 addEventListener('hashchange', route);
+onSettings((key) => { if (key === 'simple' && !settings.simple) current?.shown?.(); });
 
 // ---------- 鍵盤 ----------
 

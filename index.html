@@ -14,6 +14,10 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/app.css">
+  <script>
+    // 上次選了簡潔畫面就先套用，載入時才不會閃一下完整畫面
+    try { if (JSON.parse(localStorage.getItem('cube-classroom:v1')).settings.simple) document.documentElement.classList.add('simple'); } catch { /* 第一次使用 */ }
+  </script>
 </head>
 <body>
   <div id="app">

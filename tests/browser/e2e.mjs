@@ -24,9 +24,10 @@ async function copyProject() {
   return { root, ...await buildSW({ root }) };
 }
 
-/** 開一頁；route 是 # 後面的路徑，at 是網頁放在哪裡 */
-async function open(browser, route = 'play', { at = './', ...opt } = {}) {
+/** 開一頁；route 是 # 後面的路徑，at 是網頁放在哪裡，setup 是打開網頁前要先做的事 */
+async function open(browser, route = 'play', { at = './', setup, ...opt } = {}) {
   const page = await browser.newPage(opt);
+  await setup?.(page);
   await page.goto(`${at}#/${route}`);
   await page.until(ready);
   page.state = async () => Uint8Array.from(await page.eval(`Array.from(${C}.session.state)`));
@@ -46,7 +47,11 @@ async function open(browser, route = 'play', { at = './', ...opt } = {}) {
   /** 直接換成指定的題目 */
   page.setProblem = (state, scramble = null) => page.eval(`${C}.session.begin(Uint8Array.from(${JSON.stringify(Array.from(state))}), ${JSON.stringify(scramble)}); ${C}.stage.setState(${C}.session.state); 1`);
   /** 直接換到某個視角，等畫面跟上再繼續 */
-  page.camera = async (yaw, pitch) => { await page.eval(`${C}.stage.view.moveCamera(${yaw}, ${pitch}, 1, 0)`); await page.until(`!${C}.stage.view.camera`); await page.eval('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
+  page.camera = async (yaw, pitch) => { await page.eval(`${C}.stage.view.moveCamera(${yaw}, ${pitch}, 1, 0)`); await page.until(`!${C}.stage.view.camera`); await page.settle(); };
+  /** 等舞台量到新的大小、畫好 */
+  page.settle = () => page.eval('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  /** 換螢幕大小；瀏覽器會晚一點才更新 dvh */
+  page.resize = async (w, h) => { await page.viewport(w, h, 1, w < 1000); await page.until(`document.getElementById('app').offsetHeight === innerHeight`); await page.settle(); };
   page.text = (selector) => page.eval(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? ''`);
   page.clean = (name) => check(`${name}：主控台沒有錯誤`, page.problems.length === 0, page.problems.join(' / '));
   return page;
@@ -615,8 +620,7 @@ const tests = {
     const page = await open(browser);
     await page.setProblem(randomState('full', seeded(3)));
     for (const [w, h] of sizes) {
-      await page.viewport(w, h, 1, w < 1000);
-      await page.until(`document.getElementById('app').offsetHeight === innerHeight`); // 瀏覽器會晚一點才更新 dvh
+      await page.resize(w, h);
       for (const r of routes) {
         await page.go(r);
         if (r === 'solve') await page.until(`!!document.querySelector('.step-card')`);
@@ -645,6 +649,205 @@ const tests = {
       }
     }
     page.clean('版面');
+  },
+
+  // ---------- 簡潔畫面：方塊變大，提示和按鈕都看得到 ----------
+  async simple(browser) {
+    const sizes = [[320, 568], [360, 640], [375, 553], [390, 844], [430, 932], [568, 320], [667, 331], [740, 290], [844, 390], [768, 1024], [1024, 700], [1280, 640], [1440, 900], [1920, 1080]];
+    const routes = ['play', 'solve', 'learn', 'learn/step2', 'learn/notation', 'learn/cfop', 'algs/oll', 'algs/pll/Ga', 'algs/oll/quiz', 'lab'];
+    const page = await open(browser);
+    const toggle = async () => { await page.eval(`document.querySelector('.tool.mode').click()`); await page.settle(); };
+    /** 方塊八個角在舞台上的範圍 */
+    const cube = `(() => {
+      const v = ${C}.stage.view, p = [];
+      for (let i = 0; i < 8; i++) p.push(v.project([i & 1 ? 1.5 : -1.5, i & 2 ? 1.5 : -1.5, i & 4 ? 1.5 : -1.5]));
+      const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+      return { w: Math.max(...xs) - Math.min(...xs), room: Math.min(...xs, ...ys, v.width - Math.max(...xs), v.height - Math.max(...ys)) };
+    })()`;
+    const look = `(() => {
+      const out = [], root = document.documentElement, box = (el) => el.getBoundingClientRect(), shown = (el) => el.offsetWidth > 0;
+      if (root.scrollWidth > innerWidth || root.scrollHeight > innerHeight) out.push('整頁可以捲動');
+      for (const s of ['#nav', '#panel', '.mini-row', '.ctl.jump', '.tool.settings']) if ([...document.querySelectorAll(s)].some(shown)) out.push(s + ' 還看得到');
+      const parts = ['.dock-hint', '.dock-cap', '.dock-strip', '.dock-ctl'].map((s) => document.querySelector(s)).filter((el) => el.childNodes.length);
+      const rows = parts.map(box).sort((a, b) => a.top - b.top);
+      rows.forEach((r, i) => {
+        if (r.left < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.top < -1) out.push('控制列超出畫面');
+        if (i && r.top < rows[i - 1].bottom - 1) out.push('控制列的內容疊在一起');
+      });
+      const hint = document.querySelector('.dock-hint'), mode = document.querySelector('.tool.mode');
+      if (hint.scrollHeight > hint.clientHeight + 1) out.push('提示文字被截掉');
+      for (const b of [mode, ...document.querySelectorAll('.dock-ctl button, .hint-action')].filter(shown)) {
+        const r = box(b), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (!b.contains(top)) out.push('按不到：' + (b.textContent || b.title));
+        if (b.scrollWidth > b.clientWidth + 1) out.push('文字放不下：' + b.textContent);
+      }
+      const m = box(mode), range = document.createRange(), hits = (r) => r.width && r.right > m.left && r.left < m.right && r.bottom > m.top && r.top < m.bottom;
+      for (const area of ['#dock', '.hold']) {
+        const texts = document.createTreeWalker(document.querySelector(area), NodeFilter.SHOW_TEXT);
+        while (texts.nextNode()) { range.selectNodeContents(texts.currentNode); if ([...range.getClientRects()].some(hits)) out.push('被「完整」按鈕擋住：' + texts.currentNode.textContent); }
+      }
+      return out;
+    })()`;
+    await page.setProblem(randomState('full', seeded(21)));
+    for (const [w, h] of sizes) {
+      await page.resize(w, h);
+      for (const r of routes) {
+        await page.go(r);
+        if (r === 'solve') { await page.until(`!!document.querySelector('.step-card')`); await page.eval(`(() => { const p = ${C}.player, long = p.script.steps.map((s, i) => [s.text.length, i]).sort((a, b) => b[0] - a[0])[0][1]; p.goto(long, 0); })()`); } // 說明最長的那一步
+        const before = await page.eval(cube);
+        await toggle();
+        const after = await page.eval(cube), bad = await page.eval(look);
+        if (after.w < before.w * 1.15) bad.push(`方塊沒有變大 ${before.w.toFixed()} → ${after.w.toFixed()}`);
+        if (after.room < 0) bad.push('方塊超出畫面');
+        check(`簡潔 ${w}×${h} ${r}`, bad.length === 0, bad.join('、'));
+        await toggle();
+      }
+    }
+
+    // 一步一步走的時候，按鈕留在原位，方塊也不會忽大忽小
+    await page.go('solve');
+    await page.until(`!!document.querySelector('.step-card')`);
+    await toggle();
+    for (const [w, h] of [[390, 844], [844, 390], [1440, 900]]) {
+      await page.resize(w, h);
+      const spots = await page.eval(`(async () => {
+        const p = ${C}.player, out = new Set();
+        for (let i = 0; i < p.script.steps.length; i++) { p.goto(i, 0); await new Promise(requestAnimationFrame); out.add(Math.round(document.querySelector('#dock .main').getBoundingClientRect().top) + ' ' + Math.round(${C}.stage.view.width) + '×' + Math.round(${C}.stage.view.height)); }
+        return [...out];
+      })()`);
+      check(`簡潔 ${w}×${h}：換步驟時版面不跳動`, spots.length === 1, spots.join('、'));
+    }
+    page.clean('簡潔畫面');
+  },
+
+  // ---------- 簡潔畫面：切換、記住，只按主要按鈕也能走完 ----------
+  async walk(browser) {
+    const page = await open(browser, 'play', { width: 390, height: 844, dpr: 1, mobile: true });
+    const at = () => page.eval(`({ s: ${C}.player.s, m: ${C}.player.m, st: ${C}.stage.view.state.join() })`);
+    const speed = (v) => page.eval(`import('/js/app/store.js').then((x) => x.setSetting('speed', ${v}))`);
+    await page.setProblem(randomState('full', seeded(5)));
+    await page.go('solve');
+    await page.until(`!!document.querySelector('.step-card')`);
+    await page.eval(`${C}.player.goto(3, 1)`);
+    const before = await at();
+    await page.tap('.tool.mode');
+    check('按「簡潔」就會切換', await page.eval(`document.documentElement.classList.contains('simple') && !document.getElementById('panel').offsetWidth`));
+    check('切換後還在同一轉', JSON.stringify(await at()) === JSON.stringify(before));
+    check('提示和這一步的說明相同', await page.eval(`document.querySelector('.hint-title').textContent === ${C}.player.step.title && document.querySelector('.hint-text').textContent.length > 5`));
+    await speed(0.5);
+    await page.tap('#dock .main');
+    await page.until(`${C}.stage.view.busy`);
+    await page.tap('.tool.mode');
+    check('播放到一半切換不會中斷', await page.eval(`${C}.player.playing && !document.documentElement.classList.contains('simple') && document.getElementById('panel').offsetWidth > 0`));
+    await page.tap('.tool.mode');
+    await page.tap('#dock .main');
+    await page.idle();
+    // 重新開啟時一開始就是簡潔畫面，不會先閃過完整畫面
+    await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `new MutationObserver((_, o) => { if (document.body) { window.early = document.documentElement.classList.contains('simple'); o.disconnect(); } }).observe(document, { childList: true, subtree: true });` });
+    await page.goto('./?again=1#/solve');
+    await page.until(`${ready} && !!document.querySelector('.step-card')`);
+    check('重新開啟後還是簡潔畫面', await page.eval(`window.early && document.documentElement.classList.contains('simple')`));
+
+    // 從自由轉開始，只按提示的「教我解」和主要按鈕
+    await speed(40);
+    const press = (stop) => page.eval(`(async () => {
+      const c = ${C}, p = c.player, seen = [], texts = new Set();
+      for (const t = Date.now(); Date.now() - t < 45000; await new Promise((r) => setTimeout(r, 4))) {
+        if (p.playing || c.stage.view.busy) continue;
+        const hint = document.querySelector('.dock-hint').textContent, key = location.hash + hint;
+        if (!hint) return { end: '沒有提示：' + location.hash };
+        if (!texts.has(key)) { texts.add(key); seen.push(location.hash); }
+        if (${stop}) return { end: 'ok', seen };
+        document.querySelector('#dock .main').click();
+      }
+      return { end: '走不到最後，停在 ' + location.hash + ' ' + document.querySelector('.dock-hint').textContent };
+    })()`);
+    await page.go('play');
+    await page.setProblem(SOLVED);
+    await page.tap('#dock .main');
+    await page.until(`!${C}.session.solved && !${C}.free.busy`);
+    await page.tap('.hint-action');
+    await page.until(`location.hash === '#/solve' && ${C}.dock.mode === 'player' && ${C}.player.script.steps.length > 5`);
+    const solve = await press('p.finished');
+    check('簡潔畫面：從打亂一路按到還原', solve.end === 'ok' && await page.eval(`(async () => (await import('/js/core/cube.js')).isSolved(c.stage.view.state))()`.replace('c.stage', `${C}.stage`)), solve.end);
+    await page.go(`learn/${LESSONS[0].id}`);
+    const learn = await press(`location.hash === '#/learn'`);
+    check('簡潔畫面：只按主要按鈕就能上完全部的課', learn.end === 'ok' && LESSONS.every((l) => learn.seen.includes(`#/learn/${l.id}`)), learn.end);
+    check('簡潔畫面：每個示範都會走到', LESSONS.every((l) => l.blocks.filter((b) => ['demo', 'moves', 'quiz'].includes(b.t)).length <= learn.seen.filter((x) => x === `#/learn/${l.id}`).length));
+    await page.go('learn');
+    check('簡潔畫面：走過的課都算學會', await page.eval(`document.querySelectorAll('.lesson-row .badge.done').length`) === LESSONS.length);
+
+    // 考自己的時候不能說出答案
+    await page.go('algs/oll/quiz');
+    check('考自己時不會先說出答案', (await page.text('.dock-hint')) === '' && !/OLL|第 \d+ 種/.test(await page.text('#dock')), await page.text('#dock'));
+    await page.tap('#dock .main');
+    await page.until(`document.querySelector('.dock-hint').textContent.length > 0`);
+    check('看答案後才說是哪一條', (await page.text('.hint-title')).length > 0);
+    // 切回完整畫面時，說明欄停在正在看的示範
+    await page.go('learn/step6');
+    await page.eval(`[...document.querySelectorAll('.demo .btn')].at(-1).click()`);
+    await page.tap('.tool.mode');
+    check('切回完整畫面會停在正在看的示範', await page.eval(`(() => { const r = document.querySelector('.demo[aria-current]').getBoundingClientRect(), box = document.getElementById('panel').getBoundingClientRect(); return r.top < box.bottom - 40 && r.bottom > box.top + 40; })()`));
+    // 設定裡也能切換
+    await page.eval(`document.querySelector('.tool.settings').click()`);
+    await page.until(`!!document.querySelector('dialog[open]')`);
+    await page.eval(`[...document.querySelectorAll('dialog .seg label')].find((x) => x.textContent === '簡潔').querySelector('input').click()`);
+    check('設定裡也能切換成簡潔畫面', await page.eval(`document.documentElement.classList.contains('simple')`));
+    page.clean('簡潔畫面操作');
+  },
+
+  // ---------- 安裝成 App ----------
+  async install(browser) {
+    const shown = (page, s) => page.eval(`[...document.querySelectorAll(${JSON.stringify(s)})].some((x) => x.offsetWidth > 0)`);
+    const say = (page, type, extra = '') => page.eval(`(() => { const e = new Event('${type}', { cancelable: true }); ${extra} dispatchEvent(e); return e.defaultPrevented; })()`);
+    const offer = `e.prompt = () => { window.asked = (window.asked || 0) + 1; }; e.userChoice = Promise.resolve({ outcome: 'accepted' });`;
+    const page = await open(browser);
+    check('首頁有安裝列，選單也有「安裝」', await shown(page, '.install-card') && await shown(page, '.nav-install'));
+    check('瀏覽器自己的安裝提示改由按鈕觸發', await say(page, 'beforeinstallprompt', offer));
+    await page.tap('.install-card .btn');
+    check('按「安裝」會叫出瀏覽器的安裝視窗', await page.eval('window.asked') === 1 && !(await page.eval(`!!document.querySelector('dialog[open]')`)));
+    await say(page, 'appinstalled');
+    check('裝好後不再顯示安裝', !(await shown(page, '.install-card')) && !(await shown(page, '.nav-install')));
+    await sleep(300);
+    await page.goto('./?again=1#/play');
+    await page.until(ready);
+    check('裝好後重新整理也不再顯示', !(await shown(page, '.install-card')) && !(await shown(page, '.nav-install')));
+    await say(page, 'beforeinstallprompt', offer); // 瀏覽器又給提示，代表 App 已經移除
+    check('移除 App 後可以再安裝', await shown(page, '.install-card') && await shown(page, '.nav-install'));
+    await page.tap('.install-card .icon-btn');
+    check('按 × 收起安裝列，選單的「安裝」還在', !(await shown(page, '.install-card')) && await shown(page, '.nav-install'));
+    await sleep(300);
+    await page.goto('./?third=1#/play');
+    await page.until(ready);
+    check('收起後重新整理也不再出現', !(await shown(page, '.install-card')) && await shown(page, '.nav-install'));
+    page.clean('安裝');
+
+    // 沒有安裝提示的瀏覽器，要說明對的步驟
+    const phone = { width: 390, height: 844, mobile: true };
+    const agents = [
+      ['iPhone Safari', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1', '加入主畫面', phone],
+      ['Android Chrome', 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36', '安裝並建立捷徑', phone],
+      ['LINE', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/15.15.0', '用瀏覽器開啟', phone],
+      ['Facebook', 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/530.0.0.0;]', '複製網址', phone],
+      ['Edge', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', '將本網站安裝為應用程式'],
+      ['Chrome', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', '將頁面安裝為應用程式'],
+      ['Mac Safari', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15', '加入 Dock 中', { platform: 'MacIntel', old: true }],
+      ['Firefox', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:143.0) Gecko/20100101 Firefox/143.0', null, { old: true }],
+      ['已裝成 App 的 iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148', null, { ...phone, before: 'Object.defineProperty(navigator, "standalone", { value: true });' }],
+    ];
+    for (const [name, userAgent, want, { platform = 'Win32', old, before = '', ...size } = {}] of agents) {
+      const p = await open(browser, 'play', { ...size, async setup(x) {
+        await x.call('Emulation.setUserAgentOverride', { userAgent, platform });
+        await x.call('Page.addScriptToEvaluateOnNewDocument', { source: `${old ? 'delete window.onbeforeinstallprompt;' : ''} ${before}` });
+      } });
+      if (want === null) { check(`${name}：不顯示安裝`, !(await shown(p, '.install-card')) && !(await shown(p, '.nav-install'))); continue; }
+      await p.tap('.install-card .btn');
+      const text = await p.text('dialog[open]');
+      check(`${name}：安裝步驟正確`, text.includes(want), text.slice(0, 120));
+      if (name === 'LINE') check('LINE：連結會改用手機的瀏覽器開啟', (await p.eval(`document.querySelector('dialog a.btn').href`)).includes('?openExternalBrowser=1'));
+      check(`${name}：安裝步驟沒有超出畫面`, await p.eval(`(() => { const r = document.querySelector('dialog[open]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })()`));
+      p.clean(name);
+    }
   },
 
   // ---------- 減少動態效果 ----------

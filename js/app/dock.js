@@ -1,8 +1,9 @@
 // 控制列：緊貼在方塊下方，永遠看得到。
 // 有兩種樣子：播放器（教學、公式）和自由轉（復原、重做、打亂）。
+// 簡潔畫面沒有說明欄，改由最上面的步驟提示說明現在要做什麼。
 import { apply, parseGroups } from '../core/cube.js';
 import { describeMove } from '../core/describe.js';
-import { h, fill, icon } from './dom.js';
+import { h, fill, icon, rich } from './dom.js';
 import { onSettings, setSetting, settings } from './store.js';
 import { token } from './tokens.js';
 
@@ -16,14 +17,28 @@ export class Dock {
     this.caption = h('div.dock-cap', { 'aria-live': 'polite' });
     this.strip = h('div.dock-strip');
     this.controls = h('div.dock-ctl');
-    root.append(this.caption, this.strip, this.controls);
+    this.hint = h('div.dock-hint', { 'aria-live': 'polite' });
+    root.append(this.hint, this.caption, this.strip, this.controls);
     this.mode = null;
     player.on((reason) => { if (this.mode === 'player') this.updatePlayer(reason); });
     onSettings((key) => {
       if (this.mode !== 'player') return;
       if (key === 'hints') player.refresh();
-      this.updatePlayer('settings');
+      this.updatePlayer(key === 'simple' ? 'load' : 'settings'); // 換畫面後寬度不同，公式要重新捲到目前這一轉
     });
+  }
+
+  /** 步驟提示，只在簡潔畫面看得到：{ count, title, text, action: { label, name, run } } */
+  setHint(hint) {
+    this.hintAction = hint?.action?.run;
+    const key = hint ? JSON.stringify([hint.count, hint.title, hint.text, hint.action?.label]) : '';
+    if (this.hintKey === key) return;
+    this.hintKey = key;
+    fill(this.hint, hint ? [
+      h('div', hint.count ? h('p.hint-count', hint.count) : null, h('p.hint-title', hint.title), hint.text ? h('p.hint-text', rich(hint.text)) : null),
+      hint.action ? h('button.hint-action', { type: 'button', onclick: () => this.hintAction() }, icon(hint.action.name, 18), hint.action.label) : null,
+    ] : null);
+    this.hint.scrollTop = 0;
   }
 
   // ---------- 播放器 ----------
@@ -34,14 +49,14 @@ export class Dock {
     this.options = options;
     this.root.dataset.mode = 'player';
     const p = this.player;
-    const btn = (name, label, onclick) => h('button.ctl', { type: 'button', title: label, 'aria-label': label, onclick }, icon(name));
+    const btn = (name, label, onclick, cls = 'ctl') => h(`button.${cls}`, { type: 'button', title: label, 'aria-label': label, onclick }, icon(name));
     this.mainIcon = h('span.main-icon');
     this.mainText = h('span');
     this.mainButton = h('button.main', { type: 'button', onclick: () => this.pressMain() }, this.mainIcon, this.mainText);
-    this.prevStepButton = btn('prevStep', '回到這一步開頭或上一步', () => p.prevStep());
+    this.prevStepButton = btn('prevStep', '回到這一步開頭或上一步', () => p.prevStep(), 'ctl.jump');
     this.prevButton = btn('prev', '退一轉', () => p.prev());
     this.nextButton = btn('next', '進一轉', () => p.next());
-    this.nextStepButton = btn('nextStep', '跳到下一步', () => p.nextStep());
+    this.nextStepButton = btn('nextStep', '跳到下一步', () => p.nextStep(), 'ctl.jump');
     this.autoButton = h('button.mini', { type: 'button', title: '一路播放到最後，每一步之間會停一下讓你看說明', onclick: () => { p.auto = !p.auto; if (p.auto && !p.playing) p.play(); this.updatePlayer('auto'); } }, '連播');
     this.speedButton = h('button.mini', { type: 'button', title: '動畫速度', onclick: () => { const i = SPEEDS.indexOf(settings.speed); setSetting('speed', SPEEDS[(i + 1) % SPEEDS.length]); } });
     this.hintButton = h('button.mini', { type: 'button', title: '顯示或隱藏箭頭與公式，想自己測試時可以關掉', onclick: () => setSetting('hints', !settings.hints) }, '提示');
@@ -87,7 +102,8 @@ export class Dock {
     const p = this.player;
     if (!p.script) return;
     if (this.stripStep !== p.step) { this.stripStep = p.step; this.buildStrip(); }
-    const { quiz, secret } = p.script;
+    const { quiz, secret, hint } = p.script;
+    this.setHint(secret ? null : hint ? hint() : p.step); // 考自己的時候不能說出是哪一條
     const hide = (!settings.hints && !quiz) || secret;
     this.strip.classList.toggle('masked', Boolean(hide));
     this.strip.classList.toggle('secret', Boolean(secret));
@@ -100,7 +116,8 @@ export class Dock {
     if (now && reason !== 'settings') {
       const box = this.strip;
       const left = now.offsetLeft - box.clientWidth / 2 + now.offsetWidth / 2;
-      if (box.scrollWidth > box.clientWidth) box.scrollTo({ left, behavior: reason === 'move' ? 'smooth' : 'auto' });
+      const top = now.offsetTop - box.clientHeight / 2 + now.offsetHeight / 2;
+      if (box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight) box.scrollTo({ left, top, behavior: reason === 'move' ? 'smooth' : 'auto' });
     }
 
     const e = p.moves[at];
@@ -157,6 +174,7 @@ export class Dock {
     this.restartButton = btn('reset', '回到這一題的開頭', () => free.restart());
     this.mainButton = h('button.main', { type: 'button', onclick: () => (onScramble ? onScramble() : free.scramble()) }, icon('shuffle', 20), h('span', '打亂'));
     fill(this.controls, h('div.ctl-row', this.undoButton, this.redoButton, this.mainButton, this.restartButton));
+    this.setHint(null);
     this.updateFree();
   }
 
